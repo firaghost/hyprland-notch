@@ -18,7 +18,11 @@ Singleton {
     property bool osdVolumeOpen: false
     property string osdIndicator: "volume"
     property string osdMessage: ""
-    readonly property bool notch: barOpen && !Config.options.bar.vertical && !Config.options.bar.bottom // Popups unfold from the notch
+    // Popups unfold from the notch, which only the laptop's own screen has (as on a MacBook); on a TV or monitor they show the plain way
+    readonly property bool notch: barOpen && !Config.options.bar.vertical && !Config.options.bar.bottom && isBuiltIn(Hyprland.focusedMonitor?.name)
+    function isBuiltIn(screenName: string): bool {
+        return /^(eDP|LVDS|DSI)/.test(screenName);
+    }
     property string notchPage: "music" // music, focus, shelf, today or system
     function toggleNotch(page: string) {
         mediaControlsOpen = !(mediaControlsOpen && notchPage === page);

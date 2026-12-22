@@ -20,7 +20,14 @@ PanelWindow {
     required property var barScreen
     readonly property var player: MprisController.activePlayer
     readonly property bool focused: barScreen?.name === Hyprland.focusedMonitor?.name
-    readonly property bool fullscreen: (ToplevelManager.activeToplevel?.activated && ToplevelManager.activeToplevel.fullscreen) ?? false
+    // Any fullscreen window on this screen counts, focused or not: players such as VLC focus their own floating controls
+    readonly property bool fullscreen: Hyprland.monitorFor(barScreen)?.activeWorkspace?.toplevels.values.some(window => window.wayland?.fullscreen) ?? false
+    // Slides up out of the screen, whole, while something is fullscreen, and back down after: 0 in place, 1 gone
+    property real tuck: fullscreen && !open ? 1 : 0
+    readonly property real tuckedY: -Math.round(tuck * (closedHeight + 14))
+    Behavior on tuck {
+        NumberAnimation { duration: 480; easing.type: Easing.InOutCubic }
+    }
 
     readonly property real closedHeight: 34
     // One thing fills the closed notch, the rest sits beside it in small bubbles, as on an iPhone
@@ -49,7 +56,7 @@ PanelWindow {
     onPopupsChanged: if (popups === 0) notesOpen = false
     readonly property bool dropShown: focused && messages.length > 0 && !open && !fullscreen && !GlobalStates.sidebarRightOpen
     readonly property bool showNotifications: focused && notesOpen && popups > 0 && !GlobalStates.sidebarRightOpen
-    readonly property bool showMedia: focused && (Buddy.request !== null || GlobalStates.mediaControlsOpen || mediaPeek || drop.containsDrag || trayMenu !== null)
+    readonly property bool showMedia: (Buddy.request !== null && !fullscreen) || focused && (GlobalStates.mediaControlsOpen || mediaPeek || drop.containsDrag || trayMenu !== null)
     readonly property bool open: showMedia || showHud || showNotifications
 
     Timer {
@@ -70,6 +77,7 @@ PanelWindow {
         id: glance
         onTriggered: if (!hover.hovered) root.mediaPeek = false
         function show(page, time) {
+            if (root.fullscreen) return; // Never over a film
             GlobalStates.notchPage = page;
             root.mediaPeek = true;
             interval = time;
@@ -95,7 +103,7 @@ PanelWindow {
     }
 
     screen: barScreen ?? null
-    visible: !fullscreen || open || shape.height > 1
+    visible: tuck < 1
     color: "transparent"
     WlrLayershell.namespace: "quickshell:notch"
     WlrLayershell.layer: WlrLayer.Overlay
@@ -136,11 +144,12 @@ PanelWindow {
         id: shape
         readonly property real bulge: hover.hovered && !root.open ? 1 : 0 // Swells a little under the pointer
         readonly property real targetWidth: (root.showMedia ? root.maxWidth : root.showNotifications ? 500 : root.showHud ? 420 : root.closedWidth) + bulge * 10
-        readonly property real targetHeight: (root.open ? sections.implicitHeight + 18 : root.fullscreen ? 0 : root.closedHeight) + bulge * 3
+        readonly property real targetHeight: (root.open ? sections.implicitHeight + 18 : root.closedHeight) + bulge * 3
         // The open width, kept while closing so the page does not reflow as it goes
         property real openWidth: root.maxWidth
         onTargetWidthChanged: if (root.open) openWidth = targetWidth
         anchors.horizontalCenter: parent.horizontalCenter
+        y: root.tuckedY
         // Apple-style springs (boring.notch's values): a soft settle opening, no bounce closing
         NotchSpring {
             id: wide
@@ -562,6 +571,7 @@ PanelWindow {
 
     RoundCorner { // Shoulders into the screen edge
         anchors.right: shape.left
+        y: shape.y
         implicitSize: shoulder.size
         color: shape.color
         corner: RoundCorner.CornerEnum.TopRight
@@ -570,6 +580,7 @@ PanelWindow {
         id: shoulder
         readonly property int size: Math.min(19, Math.max(0, 6 + (shape.height - root.closedHeight) / 5))
         anchors.left: shape.right
+        y: shape.y
         implicitSize: size
         color: shape.color
         corner: RoundCorner.CornerEnum.TopLeft
@@ -623,7 +634,7 @@ PanelWindow {
     // The pet: while music plays, the eyes split off the notch like a drop of liquid and vibe beside it
     Item {
         id: pet
-        readonly property bool out: (root.main === "music" || (Buddy.active && root.main !== "buddy")) && !root.open && !root.fullscreen && !GlobalStates.screenLocked
+        readonly property bool out: (root.main === "music" || (Buddy.active && root.main !== "buddy")) && !root.open && !GlobalStates.screenLocked
         readonly property real snap: 12 // The liquid neck breaks at this gap
         readonly property real rest: 4 // Its gap from the notch once free
         property bool snapped: false // The neck stays broken until it merges back
@@ -631,6 +642,7 @@ PanelWindow {
         readonly property string claude: ["work", "think", "listen", "done", "error", "love"].includes(Buddy.mood) ? Buddy.mood : ""
         property real gap: -width // From the notch's right edge; below 0 it is tucked behind the notch
         x: shape.x + shape.width + gap
+        y: shape.y
         z: -1 // Under the notch, so it hides behind it when tucked
         transformOrigin: Item.Left
         width: 90
@@ -718,7 +730,7 @@ PanelWindow {
                 mood: pet.claude || (MprisController.isPlaying ? "vibe" : "idle")
                 levels: bars.levels
                 albumTint: AlbumColor.accent
-                awake: pet.out
+                awake: pet.out && root.tuck < 1
             }
             MouseArea {
                 anchors.fill: parent
@@ -739,6 +751,7 @@ PanelWindow {
         height: 30
         radius: height / 2
         y: tucked
+        transform: Translate { y: root.tuckedY }
         color: Appearance.colors.colNotch
         opacity: 0
         visible: opacity > 0
@@ -842,9 +855,9 @@ PanelWindow {
         id: bubbles
         anchors.left: shape.right
         anchors.leftMargin: shoulder.size + 4 + Math.max(0, pet.gap + pet.width) // After the pet when it is out
-        y: 3
+        y: shape.y + 3
         spacing: 5
-        opacity: root.open || root.fullscreen ? 0 : 1
+        opacity: root.open ? 0 : 1
         visible: opacity > 0
         Behavior on opacity {
             NumberAnimation { duration: 180 }

@@ -44,6 +44,8 @@ Singleton {
     readonly property list<var> inputAppNodes: root.appNodes(false)
     readonly property list<var> outputDevices: root.devices(true)
     readonly property list<var> inputDevices: root.devices(false)
+    // The two pairs behind "Bluetooth + Wired" (~/.config/pipewire), each with its own volume; empty on any other output
+    readonly property list<var> earphones: sink?.name === "both_earphones" ? outputDevices.filter(node => /^bluez|Headphones/.test(node.name)) : []
 
     // Signals
     signal sinkProtectionTriggered(string reason);
@@ -79,7 +81,7 @@ Singleton {
 
     // Internals
     PwObjectTracker {
-        objects: [sink, source]
+        objects: [sink, source, ...root.earphones]
     }
 
     Connections { // Protection against sudden volume changes

@@ -104,9 +104,12 @@ Item { // Bar content region
         }
     }
 
-    Notch {
-        id: notch
-        barScreen: root.screen
+    LazyLoader {
+        id: notchLoader
+        active: GlobalStates.isBuiltIn(root.screen?.name ?? "")
+        component: Notch {
+            barScreen: root.screen
+        }
     }
     Item { // Keeps the two sides clear of the notch
         id: middleSection
@@ -115,7 +118,7 @@ Item { // Bar content region
             bottom: parent.bottom
             horizontalCenter: parent.horizontalCenter
         }
-        width: Math.max(260, notch.closedWidth + 30 + notch.extras.length * 72)
+        width: notchLoader.item ? Math.max(260, notchLoader.item.closedWidth + 30 + notchLoader.item.extras.length * 72) : 0
         Behavior on width {
             NumberAnimation { duration: 400; easing.type: Easing.OutQuart }
         }

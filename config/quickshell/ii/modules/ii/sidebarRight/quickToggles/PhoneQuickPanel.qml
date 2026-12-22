@@ -344,7 +344,25 @@ AbstractQuickPanel {
             ColumnLayout {
                 Layout.preferredWidth: root.columnWidth
                 spacing: root.gap
+                RowLayout { // Playing on both pairs of earphones: a slider for each
+                    visible: Audio.earphones.length > 0
+                    Layout.preferredWidth: root.columnWidth
+                    spacing: 6
+                    Repeater {
+                        model: Audio.earphones
+                        UprightSlider {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 124
+                            symbol: modelData.name.startsWith("bluez") ? "bluetooth" : "headphones"
+                            Accessible.name: Audio.friendlyDeviceName(modelData)
+                            value: modelData.audio?.volume ?? 0
+                            onMoved: newValue => { if (modelData.audio) modelData.audio.volume = newValue }
+                        }
+                    }
+                }
                 UprightSlider {
+                    visible: Audio.earphones.length === 0
                     Layout.alignment: Qt.AlignHCenter
                     Layout.preferredHeight: 124
                     symbol: "music_note"
