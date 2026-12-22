@@ -197,6 +197,18 @@ Column {
                 Item {
                     Layout.fillWidth: true
                 }
+                RoundButton { // Where the sound goes: each tap moves to the next output (both, earbuds, wired…)
+                    id: output
+                    readonly property var outputs: Audio.outputDevices.filter(node => !/HDMI/.test(node.name ?? ""))
+                    readonly property string sinkName: Audio.sink?.name ?? ""
+                    symbol: sinkName === "both_earphones" ? "devices" : sinkName.startsWith("bluez") ? "bluetooth" : /Headphones/.test(sinkName) ? "headphones" : "speaker"
+                    visible: outputs.length > 1
+                    Accessible.name: Translation.tr("Sound output: %1").arg(Audio.sink ? Audio.friendlyDeviceName(Audio.sink) : "")
+                    onClicked: Audio.setDefaultSink(outputs[(outputs.indexOf(Audio.sink) + 1) % outputs.length])
+                    StyledToolTip {
+                        text: output.Accessible.name
+                    }
+                }
                 RoundButton {
                     symbol: "lyrics"
                     active: Config.options.media.lyrics
